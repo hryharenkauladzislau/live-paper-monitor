@@ -1,0 +1,14 @@
+.env*
+data/
+*.db*
+*.sqlite*
+*.log
+*.tmp
+*.html
+!panel.html
+*.zip
+*.har
+*.pem
+*cookie*
+__pycache__/
+.venv/

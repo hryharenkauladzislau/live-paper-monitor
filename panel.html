@@ -1,0 +1,156 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Линия · Бумажный портфель</title>
+<style>
+*{box-sizing:border-box}body{background:#0b141a;color:#ecf0f3;font:15px/1.5 system-ui;margin:auto;max-width:1020px;padding:24px 16px 70px;font-variant-numeric:tabular-nums}h1{font-size:clamp(25px,4vw,36px);letter-spacing:-1px;margin:6px 0}small,p{color:#a7bac5}label,b,summary{color:#7fe4c3}h2{font-size:19px;margin:28px 0 12px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}article,details{background:#12232e;border:1px solid #243b49;border-radius:16px;padding:16px;margin:5px 0}button,input{color:inherit;font:inherit;background:#203744;border:0;border-radius:10px;padding:9px 16px;margin:5px 3px 4px 0;max-width:100%}button,summary{cursor:pointer}.on{background:#89ebcd;color:#10242c}strong{font-size:22px}div.row{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid #263d4a;flex-wrap:wrap}p{margin:8px 0}summary{font-weight:600;overflow-wrap:anywhere}.warn{color:#ffcb86}section{overflow-wrap:anywhere}table{width:100%;border-collapse:collapse;font-size:14px}td,th{text-align:right;padding:8px 3px;border-bottom:1px solid #29404d}td:first-child,th:first-child{text-align:left}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}.card{margin:0}.card h3{margin:8px 0;font-size:20px}.card button{width:100%}.tabs{display:flex;gap:6px;margin:12px 0}.tabs button{flex:1;font-weight:650}.hero{background:linear-gradient(115deg,#183240,#11212a)}.hero>strong{font-size:38px;letter-spacing:-1px}.gain{color:#8ce4b8}.loss{color:#ff998b}.muted{color:#8ca5b3}em{color:#ffc673;font-style:normal}.bet{background:#0b1922;padding:12px}.bet strong{font-size:18px}.bet summary{list-style:none}.bet summary:before{content:'＋ ';color:#69d2b2}.bet[open] summary:before{content:'− '}.row span{max-width:100%}.bet .row{align-items:center}.grid>article{min-width:0}.bet small{font-weight:400}.hero h2{margin-top:16px}@media(max-width:520px){.cards{grid-template-columns:1fr 1fr}.card{padding:10px}.card button{padding:8px 2px}.card small{font-size:11px}.card h3{font-size:17px}.card strong{font-size:19px}.grid{grid-template-columns:1fr}.card .row{font-size:13px}} .card{min-width:0}.card h3{line-height:1.3;font-size:16px}.card .row span{color:#c4d2d7}.bet .row b{font-size:14px}.grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,390px),1fr))}[data-days]{flex:auto;margin:0;padding:10px 2px;font-size:14px}</style>
+<label>БУМАЖНЫЙ РЕЖИМ · МИНСК</label><h1>Линия и расчёты</h1>
+<form id="gate"><input type=password id="key" placeholder="Ключ доступа" required><button>Открыть</button></form>
+<p id="msg"></p><section hidden id="period"><nav style="display:flex;gap:4px"><button data-days="1">День</button><button data-days="7">Неделя</button><button data-days="30">Месяц</button><button data-days="0">Всё время</button></nav><p id="range"></p></section><nav hidden id="banks"><button data-b="200">$200 · 1 вилка</button><button data-b="1000">$1 000 · 5 частей</button></nav>
+<section id="root"></section>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'—').replace(/[<>&"']/g,c=>'&#'+c.charCodeAt(0)+';'),fmt=n=>n==null?'—':Number(n).toFixed(2),tm=t=>new Date(t*1000).toLocaleTimeString('ru',{timeZone:'Europe/Minsk'}),age=n=>n==null?'—':n<60?Math.round(n)+' с':Math.floor(n/60)+' мин',row=(a,b)=>'<div class=row><span>'+esc(a)+'</span><b>'+esc(b)+'</b></div>'
+let bank=200,d,token=location.hash.slice(1)||sessionStorage.getItem('access')
+if(location.hash)history.replaceState(null,'','/')
+const states={finished_pending:'Матч завершён · ждём расчёта',agree:'Результаты совпали',conflict:'Расхождение · заморожено',open:'Рынок открыт',awaiting_resolution:'Ждём решения',resolved:'Расчёт Polymarket',nonbinary:'Нестандартный расчёт',pending_dispute:'Ожидание решения',unmapped:'Проверить привязку',gap:'Разрыв',live:'Наблюдаем',missing:'Нет данных',ended:'Завершён'}
+function money(m){if(!m)return 'Нет данных'
+return row('Открыто сейчас / закрыто',(m.opened-m.settled)+' / '+m.settled)+row('В расчёте','$'+fmt(Math.max(0,+m.lockedUSD)))+row('Итог закрытых',m.settled?'$'+fmt(m.modelNet):'—')+Object.entries(m.free).map(([k,v])=>row(k=='PM'?'Polymarket':k,fmt(v)+(['Marathon','Maxline'].includes(k)?' BYN':' USD'))).join('')+row('Все пропуски · места / баланс',(m.skips.slots||0)+' / '+Object.entries(m.skips).filter(([k])=>k=='PM'||k in m.free).reduce((a,[k,n])=>a+n,0))+row('Риск одной стороны¹','$'+fmt(m.maxSingleExposureUSD))}
+const brands={Marathon:'Marathonbet',Maxline:'Maxline',Fonbet:'Фонбет',Shuffle:'Shuffle',Stake:'Stake',Duel:'Duel','1xBet':'1xBet','PLG.BET':'PLG.BET',Housebets:'Housebets',Beton:'Beton',Winline:'Винлайн',BetBoom:'Бетбум','1Win':'1win'}
+let mode='arb'
+const signed=v=>v==null?'—':(Number(v)<0?'−':' +')+'$'+Math.abs(Number(v)).toFixed(2)
+const date=t=>new Date(t*1000).toLocaleString('ru-RU',{timeZone:'Europe/Minsk',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'})
+function profit(v){return '<strong class="'+(v==null?'muted':+v<0?'loss':'gain')+'">'+esc(signed(v))+'</strong>'}
+function tradeList(k,m){
+ let trades=d.trades?.[k+bank]
+ if(!trades||trades.length!=m.opened)return '<p>Журнал обновляется</p>'
+ if(!trades.length)return '<p>Нет открытых или закрытых сделок</p>'
+ return trades.map((a,j)=>{
+ let by=['Maxline','Marathon'].includes(a.site),name=brands[a.site]||a.site,period=a.id.split(':').pop().replace('match','Матч').replace('map','Карта ').replace('set','Сет ')
+ let title=a.side&&a.other?a.side+' — '+a.other:a.id
+ return '<details class="bet" id="b'+esc(k+bank+a.id+a.site)+'"><summary><small>'+esc(date(a.t))+' · '+esc(name)+' · '+esc(period)+'</small><div class="row"><span>'+esc(title)+'</span>'+(a.closed?profit(a.profit):'<em>Ждёт расчёта</em>')+'</div></summary>'+
+ walletLine('До ставки',a.before,a.site,by)+walletLine('После списания',a.after,a.site,by)+row('Polymarket · '+(a.side||'—'),'$'+fmt(a.pm)+' с комиссией')+
+ row(name+' · '+(a.other||'—')+' × '+(a.odds||'—'),fmt(a.bk)+(by?' BYN':' USD'))+
+ (by?row('Курс за $1',fmt(a.fx)+' BYN'):'')+row('Общий объём','$'+fmt(a.cost))+(a.delay==null?'':row('Между проверками',fmt(a.delay)+' с'))+row('Риск одной стороны при проигрыше','до $'+fmt(Math.max(+a.pm,a.bk/a.fx)))+
+ row('Если БК приняла 50% и выиграла',a.odds?signed((a.bk/a.fx)*(a.odds-1)/2-a.pm):'—')+
+ (a.closed?row('Расчёт',date(a.closed))+row('Куда поступила выплата',brands[a.winner]||a.winner)+walletLine('После расчёта',a.final,a.site,by)+row('Изменение PM',signed(a.deltaPM))+row('Изменение '+name,(+a.deltaBK>=0?'+':'')+fmt(a.deltaBK)+(by?' BYN':' USD'))+row('Выплата · '+(brands[a.winner]||a.winner),'$'+fmt(a.payout))+row('Чистый итог',signed(a.profit)+' · '+fmt(a.roi)+'%')+row('Время до расчёта',age(a.closed-a.t)):'<p>Средства заморожены. Итог не начислен.</p>')+
+ '<small>'+esc(a.id)+'</small></details>'}).join('')
+}
+function walletLine(label,balances,k,by){
+ if(!balances)return ''
+ return row(label,'PM $'+fmt(balances.PM)+' · '+(brands[k]||k)+' '+fmt(balances[k])+(by?' BYN':' USD'))
+}
+function valueView(){
+ let h='<h2>Валуй · по $100 на БК</h2><p>Фиксированная ставка $5 · бумажный расчёт</p><div class="grid">'
+ for(let k of ['Maxline','Marathon']){
+  let v=d.value?.[k]
+  h+='<article><small>ОДИНОЧНЫЕ СТАВКИ</small><h2 style="margin-top:4px">'+brands[k]+'</h2>'
+  if(!v){h+='<p>Данные недоступны</p></article>';continue}
+  h+=row('Депозит / ставка','$100 / $5')+'<p>Итог закрытых</p>'+profit(v.settled?v.profit:null)+row('Винрейт',v.wr==null?'—':fmt(v.wr)+'%')+row('Побед / поражений',v.wins+' / '+v.losses)+row('Ждут расчёта',v.open)+row('Свободно','$'+fmt(v.free))+row('В ставках','$'+fmt(v.locked))+row('Итого со ставками по номиналу','$'+fmt(v.free+v.locked))
+  h+='<details id="bets'+k+'"><summary>Журнал · '+v.history.length+'</summary>'+row('Пропуски за всё время',v.skipped)
+  for(let a of v.history){
+   let market=a.id.split(':').pop().replace('match','Матч').replace('map','Карта ').replace('set','Сет ')
+   h+='<article><small>'+date(a.t)+' · '+esc(market)+'</small><p>'+esc(a.side)+' — '+esc(a.other)+'</p>'+row(a.side,'$5 × '+a.odd)+row('Источник оценки',brands[a.src]||a.src)+row('После списания','$'+fmt(a.free))+(a.closed?row(a.won?'Выигрыш':'Проигрыш',signed(a.net))+row('Выплата','$'+fmt(a.payout))+row('После расчёта','$'+fmt(a.after)):'<em>Ждёт расчёта</em>')+'</article>'
+  }
+  h+='</details></article>'
+ }
+ return h+'</div><p>Винрейт = победы / (победы + поражения). Открытые ставки не учитываются. Один рынок на БК учитывается один раз по первому подтверждённому сигналу. Победитель определяется по Polymarket.</p>'
+}
+function cards(sites){
+ let arb=mode=='arb',m=d.joint[bank]
+ let h='<div class="tabs"><button class="'+(arb?'on':'')+'" data-mode="arb">Вилки</button><button class="'+(!arb?'on':'')+'" data-mode="value">Валуй</button></div>'
+ if(!arb)return h+valueView()
+ h+='<p>'+(bank===200?'По $200 на каждой стороне · одна вилка на доступный остаток с учётом ликвидности и пропорций.':'По $1 000 на каждой стороне · до пяти вилок, максимум $200 на сторону в каждой.')+'</p>'
+ let combined=''
+ if(arb&&m)combined+='<article class="hero"><small>ОБЩИЙ ПОРТФЕЛЬ · POLYMARKET + MARATHONBET + MAXLINE</small><br>'+profit(m.settled?m.modelNet:null)+row('Закрыто / ждут расчёта',m.settled+' / '+(m.opened-m.settled))+row('Заблокировано','$'+fmt(Math.max(0,+m.lockedUSD)))+'<h2>Каждая вилка</h2>'+tradeList('joint',m)+'<details id="balances"><summary>Балансы и пропуски</summary>'+money(m)+'</details></article><p>Бумажный результат за выбранный период. Выплаты рассчитаны по исходам Polymarket. ¹ Риск одной стороны — максимальная сумма одной ставки без покрытия.</p>'
+ h+=arb?'<h2>Отдельные симуляции по БК</h2><p>Каждая БК получает отдельный банк Polymarket. Эти результаты не складываются с общим портфелем.</p>':'<h2>Валуй · одиночные ставки</h2><p>В разработке. Отдельная модель вероятностей и журнал валуйных ставок пока не подключены. Сигналы вилок сюда не переносятся.</p>'
+ h+='<div class="cards">'
+ for(let [k,label] of Object.entries(brands)){
+ let v=arb?sites[k]:null,dev=!arb||!['Marathon','Maxline','Shuffle','Stake'].includes(k)
+ let status=dev?'В разработке':!v?'Нет данных':d.now-v.t>240?'Отчёт устарел':!v.last||d.now-v.last>300?'Нет свежих цен':'Сбор идёт'
+ h+='<article class="card"><small class="'+(status=='Сбор идёт'?'gain':'warn')+'">● '+status+'</small><h3>'+label+' — Polymarket</h3>'+profit(v?.settled?v.modelNet:null)+(v?row('Polymarket','$'+fmt(v.free.PM))+row(label,fmt(v.free[k])+(['Maxline','Marathon'].includes(k)?' BYN':' USD')):'')+row('Закрыто',v?v.settled:'—')+row('Ждут',v?v.opened-v.settled:'—')+(v?'<p>ROI '+(v.roi==null?'—':fmt(v.roi)+'%')+'</p><button data-show="'+esc(k)+'">Сделки · '+v.opened+'</button>':'')+'</article>'}
+ return h+'</div><details id="combined"><summary>Отдельно · общий портфель двух БК</summary>'+combined+'</details>'
+}
+function bind(){document.querySelectorAll('[data-mode]').forEach(x=>x.onclick=()=>{mode=x.dataset.mode;render()});document.querySelectorAll('[data-show]').forEach(x=>x.onclick=()=>{let el=document.getElementById('venue'+x.dataset.show);if(el){el.scrollIntoView({block:'start'});el.querySelectorAll('.bet').forEach(t=>t.open=true)}})}
+
+let sourceData,days=Number(localStorage.getItem('paperDays'))||0
+function periodView(src,n){
+ if(!n)return src
+ const view=structuredClone(src),start=src.now-n*86400
+ const inside=a=>a.closed==null||(a.closed>=start&&a.closed<=src.now)
+ function filterTrades(key,m){
+  const list=(view.trades[key]||[]).filter(inside)
+  view.trades[key]=list
+  const done=list.filter(a=>a.closed!=null),count=done.length
+  const net=done.reduce((s,a)=>s+(+a.profit),0),cost=done.reduce((s,a)=>s+(+a.cost),0)
+  Object.assign(m,{opened:list.length,settled:count,modelNet:net,roi:cost?100*net/cost:null,
+   winPct:count?100*done.filter(a=>+a.profit>0).length/count:null,
+   meanHold:count?done.reduce((s,a)=>s+(a.closed-a.t),0)/count:null})
+ }
+ for(const [site,b,t,m] of view.stats)filterTrades(site+b,m)
+ for(const [b,m] of Object.entries(view.joint))filterTrades('joint'+b,m)
+ for(const v of Object.values(view.value||{})){
+  v.history=v.history.filter(inside)
+  const done=v.history.filter(a=>a.closed!=null),wins=done.filter(a=>a.won).length
+  Object.assign(v,{wins,settled:done.length,losses:done.length-wins,wr:done.length?100*wins/done.length:null,profit:done.reduce((s,a)=>s+a.net,0)})
+ }
+ return view
+}
+document.querySelectorAll('[data-days]').forEach(b=>b.onclick=()=>{days=+b.dataset.days;localStorage.setItem('paperDays',days);render()})
+function diagnostics(){
+ let h='<details id="audit4"><summary>Состояние линий и риски · v5</summary>'
+ if(d.space){
+  let [free,total]=d.space
+  h+=row('Свободное место',fmt(free/1e9)+' ГБ из '+fmt(total/1e9))+(free/total<.10?'<b>Защитная пауза сбора</b>':'')
+ }
+ h+='<p>Возраст последней записи сейчас. Пауза возможна и при отсутствии матчей.</p>'
+ for(let [k,t] of Object.entries(d.health||{}))h+=row((brands[k]||k)+(k=='Fonbet'?' · тест':''),t?(d.now-t>180?'⚠ ':'')+age(Math.max(0,d.now-t)):'Нет данных')
+ h+='<p>Сводки с ценой не старше 3 минут за 12 ч. Отсутствие событий тоже снижает долю. Пропущенные сводки в знаменатель не входят.</p>'
+ for(let [k,[ok,n]] of Object.entries(d.uptime||{}))h+=row(brands[k]||k,ok+' / '+n+' · '+fmt(100*ok/n)+'%')
+ if(mode=='value'){
+  h+='<h2>Проверка на новых данных</h2><p>Только входы с 24 декабря 2026, 00:00 Минск, закрытые в выбранном периоде. Ставка $5.</p>'
+  for(let [k,v] of Object.entries(d.value||{})){
+   let done=v.history.filter(a=>a.closed&&a.t>=Date.parse('2026-12-24T00:00:00+03:00')/1000)
+   h+=row(brands[k]||k,done.length+' расч. · '+(done.length?signed(done.reduce((s,a)=>s+a.net,0)):'—'))
+  }
+ }else{
+  let all=['Marathon','Maxline','Shuffle','Stake'].flatMap(k=>d.trades[k+bank]||[]).filter(a=>a.closed)
+  let ids=new Set(all.map(a=>a.id)),games=new Set(all.map(a=>a.id.split(':')[0]))
+  h+='<h2>Закрытые вилки по БК</h2>'+row('Записей / рынков / матчей',[all.length,ids.size,games.size].join(' / '))+row('Повторных рынков',all.length-ids.size)
+  h+='<p>Стресс-тест по отдельным портфелям. Из закрытых сделок заменяем одну на худший случай, когда оплачена только проигравшая сторона. Другие входы фиксированы. Это сценарий, а не наблюдаемый убыток.</p>'
+  for(let k of ['joint','Marathon','Maxline','Stake','Shuffle']){
+   let list=(d.trades[k+bank]||[]).filter(a=>a.closed)
+   if(!list.length)continue
+   let net=list.reduce((s,a)=>s+(+a.profit),0), worst=Math.max(...list.map(a=>+a.profit+Math.max(+a.pm,a.bk/a.fx)))
+   h+=row(k=='joint'?'Общий портфель':brands[k],signed(net)+' → '+signed(net-worst))
+  }
+  h+='<p>Проверки котировок не подтверждают приём ставок. Задержка 300 мс не измерена.</p>'
+ }
+ return h+'</details>'
+}
+function render(){
+if(!sourceData)return
+d=periodView(sourceData,days)
+document.querySelectorAll('[data-days]').forEach(b=>{b.classList.toggle('on',+b.dataset.days===days);b.setAttribute('aria-pressed',String(+b.dataset.days===days))})
+$('#range').textContent=({0:'Всё время',1:'Последние 24 часа',7:'Последние 7 дней',30:'Последние 30 дней'})[days]+' · по дате расчёта. Открытые ставки и остатки показаны на момент обновления. Период не влияет на диагностику и сверку.' 
+let keep=new Set([...document.querySelectorAll('details[open]')].map(e=>e.id))
+document.querySelectorAll('[data-b]').forEach(b=>b.classList.toggle('on',+b.dataset.b==bank))
+let sites=Object.fromEntries(d.stats.filter(x=>x[1]==bank).map(([s,b,t,m])=>[s,{...m,t}]))
+$('#banks').hidden=mode=='value'
+let html=diagnostics()+cards(sites)
+if(mode=='value'){$('#root').innerHTML=html;bind();return}
+html+='<h2>Покрытие за 15 минут</h2><table><tr><th>Источник</th><th>Рынки</th><th>Пары</th><th>Сигналы</th><th>Проверки²</th></tr>'+Object.entries(d.windows).map(([k,w])=>'<tr><td>'+esc(k)+'</td><td>'+w.priced+'</td><td>'+w.markets+'</td><td>'+w.signals+'</td><td>'+w.verified+'</td></tr>').join('')+'</table><p>² Повторно подтверждённые котировки. Столбцы считают разные этапы по времени их регистрации.</p>'
+html+='<h2>Отдельные симуляции</h2><p>У каждой БК свой виртуальный счёт Polymarket. Складывать результаты нельзя.</p><div class=grid>'
+for(let [s,m] of Object.entries(sites)){
+html+='<article id="venue'+esc(s)+'"><strong>'+esc(brands[s]||s)+' — Polymarket</strong><p class="'+(d.now-m.t>240?'warn':'')+'">Расчёт '+tm(m.t)+' · последняя цена '+(m.last?age(d.now-m.last)+' назад':'—')+'</p>'+tradeList(s,m)+money(m)+row('ROI / прибыльных',m.settled?fmt(m.roi)+'% / '+fmt(m.winPct)+'%':'—')+row('Среднее ожидание',age(m.meanHold))+row('За всё время · без двух снимков',m.skips.missing_checks||0)
+for(let k of ['0','7']){let z=m.times?.[k];if(!z)continue
+html+='<h2>'+(k=='0'?'Плюс после комиссий':'От 7%')+'</h2>'+row('Эпизоды / повторные',z.total+' / '+z.repeat)+row('С обеими границами',z.bounded)+row('Медиана, диапазон',z.median?z.median.map(fmt).join('–')+' с':'—')+row('Макс. наблюдение',age(z.maxSeen))}
+html+='<details id="x'+esc(s)+'"><summary>Эпизоды и пропуски</summary>'
+for(let [i,k,lo,hi,n,r,status,t] of m.times?.recent||[])html+='<p>'+tm(t)+' · '+esc(i)+' · '+(k?'≥7%':'>0%')+'</p>'+row(states[status]||status,lo+'–'+(hi??'?')+' с · '+n+' зам. · пик '+r+'%')
+for(let [a,n] of Object.entries(m.times?.reasons||{}))html+=row(({no_edge:'Нет плюса',positive:'Плюс',stale:'Старая цена',fee:'Комиссия',depth:'Нет объёма',missing:'Нет цены',unknown_fee:'Нет тарифа'})[a]||a,n)
+for(let [a,n] of Object.entries(d.windows[s]?.checks||{}))html+=row(a,n)
+html+='</details></article>'}
+html+='</div><p>Время измеряется по снимкам для одной стороны при доступном размере ставки. Возможны пропуски между замерами. Разрыв более 9 с разделяет эпизоды. Статистика длительности ведётся с обновления.</p><h2>Сверка результатов</h2><p>Все проверенные сигналы, включая пропущенные портфелем. Внешняя проверка доступна для части Dota 2.</p>'
+for(let [s,i,t,c,p,x,status] of d.results)html+='<article><b>'+esc(s)+' · '+tm(t)+'</b><br>'+esc(i)+row(states[status]||status,age(c-t))+row('Polymarket',p)+row('OpenDota',x)+'</article>'
+$('#root').innerHTML=html;bind();document.querySelectorAll('details').forEach(e=>e.open=keep.has(e.id))}
+async function refresh(){if(!token)return
+try{let r=await fetch('/stats',{headers:{Authorization:'Bearer '+token}});if(!r.ok)throw Error();sourceData=await r.json();d=sourceData;$('#period').hidden=false;sessionStorage.setItem('access',token);$('#gate').hidden=true;$('#banks').hidden=false;$('#msg').textContent='Получено в '+tm(d.now)+' · обновление раз в минуту';render()}catch{$('#msg').textContent='Нет обновления. Проверьте доступ и состояние сервиса.';$('#gate').hidden=false}}
+$('#gate').onsubmit=e=>{e.preventDefault();token=$('#key').value;refresh()};document.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{bank=+b.dataset.b;render()});refresh();setInterval(refresh,60000)
+</script></html>
